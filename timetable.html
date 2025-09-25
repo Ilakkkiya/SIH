@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Timetable | Smart Classroom</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-gray-100">
+  <!-- Navbar -->
+  <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center">
+    <h1 class="text-xl font-bold text-gray-800">Create Timetable</h1>
+    <button onclick="goBack()" class="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1 rounded-md">⬅ Back</button>
+  </nav>
+
+  <!-- Builder Form -->
+  <div class="p-6">
+    <div class="bg-white p-6 rounded-xl shadow-md mb-6">
+      <h2 class="text-lg font-semibold mb-4">Timetable Parameters</h2>
+      <div class="grid md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-gray-700 mb-1">Number of Classrooms</label>
+          <input id="classrooms" type="number" value="5" class="w-full border rounded-md p-2">
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Number of Batches</label>
+          <input id="batches" type="number" value="3" class="w-full border rounded-md p-2">
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Subjects (comma separated)</label>
+          <input id="subjects" type="text" value="Math,Physics,Chemistry,English" class="w-full border rounded-md p-2">
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Working Days</label>
+          <input id="days" type="text" value="Mon,Tue,Wed,Thu,Fri" class="w-full border rounded-md p-2">
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Max Classes Per Day</label>
+          <input id="maxPerDay" type="number" value="6" class="w-full border rounded-md p-2">
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Faculty Names (comma separated)</label>
+          <input id="faculties" type="text" value="Dr.A,Mr.B,Ms.C,Prof.D" class="w-full border rounded-md p-2">
+        </div>
+      </div>
+      <button onclick="generateOptions()" class="mt-4 bg-indigo-600 text-white px-5 py-2 rounded-md hover:bg-indigo-700">
+        🚀 Generate Timetable Options
+      </button>
+    </div>
+
+    <!-- Timetable Options -->
+    <div id="optionsContainer" class="hidden bg-white p-6 rounded-xl shadow-md">
+      <div class="flex justify-between mb-4">
+        <h2 class="text-lg font-semibold">Generated Timetables</h2>
+        <div class="space-x-2">
+          <button onclick="downloadPDF()" class="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700">Download PDF</button>
+          <button onclick="downloadPNG()" class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700">Download PNG</button>
+        </div>
+      </div>
+      <div class="flex gap-3 mb-4">
+        <button onclick="showOption(0)" class="optBtn bg-indigo-500 text-white px-4 py-2 rounded-md">Option 1</button>
+        <button onclick="showOption(1)" class="optBtn bg-gray-300 px-4 py-2 rounded-md">Option 2</button>
+        <button onclick="showOption(2)" class="optBtn bg-gray-300 px-4 py-2 rounded-md">Option 3</button>
+      </div>
+      <div id="timetableContainer" class="overflow-x-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    let timetables = [];
+
+    function goBack() { window.location.href = "dashboard.html"; }
+
+    // Generate 3 timetable options
+    function generateOptions() {
+      const subjects = document.getElementById("subjects").value.split(",").map(s=>s.trim());
+      const days = document.getElementById("days").value.split(",").map(s=>s.trim());
+      const maxPerDay = parseInt(document.getElementById("maxPerDay").value);
+      const faculties = document.getElementById("faculties").value.split(",").map(s=>s.trim());
+
+      timetables = [];
+      for (let k=0; k<3; k++){
+        let option = [];
+        days.forEach(day=>{
+          let row = [];
+          for(let i=0;i<maxPerDay;i++){
+            let subj = subjects[Math.floor(Math.random()*subjects.length)];
+            let fac = faculties[Math.floor(Math.random()*faculties.length)];
+            row.push({subj, fac});
+          }
+          option.push({day, slots: row});
+        });
+        timetables.push(option);
+      }
+      document.getElementById("optionsContainer").classList.remove("hidden");
+      showOption(0);
+    }
+
+    // Show selected option and handle clashes
+    function showOption(index){
+      const optBtns = document.querySelectorAll(".optBtn");
+      optBtns.forEach((b,i)=> b.className = i===index? "optBtn bg-indigo-500 text-white px-4 py-2 rounded-md":"optBtn bg-gray-300 px-4 py-2 rounded-md");
+
+      const data = timetables[index];
+      let table = `<table class="border-collapse w-full text-center">`;
+      table += `<thead><tr class="bg-gray-200"><th class="border p-2">Day</th>`;
+      for(let i=1;i<=data[0].slots.length;i++) table += `<th class="border p-2">Slot ${i}</th>`;
+      table += `</tr></thead><tbody>`;
+
+      // Check faculty clashes
+      let clashMap = {};
+      data.forEach(row=>{
+        row.slots.forEach((slot,idx)=>{
+          const key = `${row.day}-slot${idx}`;
+          if(!clashMap[key]) clashMap[key] = [];
+          clashMap[key].push(slot.fac);
+        });
+      });
+
+      // Render rows
+      data.forEach(row=>{
+        table += `<tr><td class="border p-2 font-semibold">${row.day}</td>`;
+        row.slots.forEach((slot,idx)=>{
+          const key = `${row.day}-slot${idx}`;
+          const isClash = clashMap[key].filter((v,i,a)=>a.indexOf(v)!==i).includes(slot.fac);
+          const subj = slot.subj || "Subject";
+          const fac = slot.fac || "Faculty";
+
+          table += `<td class="border p-2 ${isClash?'bg-red-200':''}" 
+                       contenteditable="true" 
+                       oninput="updateCell(this,${index},'${row.day}',${idx})" 
+                       title="${isClash?'Faculty clash detected':''}">
+                        <div class="font-medium">${subj}</div>
+                        <div class="text-sm text-gray-500">${fac}</div>
+                    </td>`;
+        });
+        table += `</tr>`;
+      });
+
+      table += `</tbody></table>`;
+      document.getElementById("timetableContainer").innerHTML = table;
+    }
+
+    // Update cell after editing
+    function updateCell(cell,optIndex,day,slotIndex){
+      const lines = cell.innerText.split("\n").map(s=>s.trim());
+      const subj = lines[0] || "Subject";
+      const fac = lines[1] || "Faculty";
+
+      const option = timetables[optIndex];
+      const row = option.find(r=>r.day===day);
+      if(row) row.slots[slotIndex] = {subj, fac};
+
+      showOption(optIndex); // refresh clash detection
+    }
+
+    // PDF download
+    async function downloadPDF(){
+      const { jsPDF } = window.jspdf;
+      const timetable = document.getElementById("timetableContainer");
+      const canvas = await html2canvas(timetable);
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF("l", "mm", "a4");
+      const imgProps= pdf.getImageProperties(imgData);
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save("timetable.pdf");
+    }
+
+    // PNG download
+    async function downloadPNG(){
+      const timetable = document.getElementById("timetableContainer");
+      const canvas = await html2canvas(timetable);
+      const link = document.createElement('a');
+      link.download = 'timetable.png';
+      link.href = canvas.toDataURL();
+      link.click();
+    }
+  </script>
+</body>
+</html>
